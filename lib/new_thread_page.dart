@@ -10,6 +10,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'login_page.dart'; // kUserAgent
+import 'app_glass.dart';
+import 'general_webview_page.dart';
+import 'main.dart' show adaptivePush;
+import 'thread_post_options.dart';
+
 class NewThreadPage extends StatefulWidget {
   final String fid;
   final String baseUrl;
@@ -41,8 +46,15 @@ class _NewThreadPageState extends State<NewThreadPage> {
   // typeid 分类支持
   List<Map<String, String>> _typeidOptions = [];
   String? _selectedTypeid;
+  bool _typeidRequired = false;
 
-  final List<String> _uploadedAids = [];
+  Map<String, String> _sorts = {};
+  String? _requestedSort;
+  int _formGeneration = 0;
+  List<ThreadPostField> _postFields = [];
+  final Map<String, ThreadPostField> _fieldDraft = {};
+  String _postNote = '';
+  final Set<String> _attachmentAids = {};
   String _debugStatus = "正在分析发帖环境...";
 
   final List<String> _commonSmilies = [
@@ -147,7 +159,8 @@ class _NewThreadPageState extends State<NewThreadPage> {
   }
 
   Future<void> _sniffForm() async {
-    if (_webController == null) return;
+    if (_webController == null || !mounted) return;
+    final generation = _formGeneration;
     if (mounted) setState(() => _debugStatus = "正在分析页面结构...");
     try {
       final result =
@@ -158,6 +171,7 @@ class _NewThreadPageState extends State<NewThreadPage> {
             var form = document.getElementById('postform');
             if (form) {
               info.submitUrl = form.action;
+              $readThreadOptionsJs
               var inputs = form.getElementsByTagName('input');
               for (var i = 0; i < inputs.length; i++) {
                 if (inputs[i].type !== 'checkbox' && inputs[i].type !== 'radio' && inputs[i].name)
@@ -172,34 +186,19 @@ class _NewThreadPageState extends State<NewThreadPage> {
               for (var i = 0; i < selects.length; i++) {
                 if (selects[i].name) {
                   info.formParams[selects[i].name] = selects[i].value;
-                  // 部分模板的 typeid 选项在独立的菜单里
                   if (selects[i].name === 'typeid') {
-                    var opts = selects[i].getElementsByTagName('option');
-                    for (var j = 0; j < opts.length; j++) {
-                      if (opts[j].value) {
-                        info.typeidOptions.push({value: opts[j].value, label: opts[j].text});
-                      }
+                    info.typeidRequired = selects[i].required ||
+                      (typeof typerequired !== 'undefined' && Number(typerequired) > 0);
+                    var types = new Map();
+                    for (var opt of selects[i].options) {
+                      if (!opt.disabled && opt.label.trim()) types.set(opt.value, opt.label.trim());
                     }
-                    // 如果 select 里没选项，从自定义菜单抓
-                    if (info.typeidOptions.length <= 1) {
-                      var menu = document.getElementById('typeid_ctrl_menu');
-                      if (menu) {
-                        var items = menu.querySelectorAll('li');
-                        var currentVal = selects[i].value;
-                        var currentIdx = -1;
-                        for (var m = 0; m < items.length; m++) {
-                          if (items[m].className.indexOf('current') > -1) { currentIdx = m; break; }
-                        }
-                        // 用 offset 推算每个 option 的值
-                        var offset = currentIdx > 0 ? parseInt(currentVal) - currentIdx : 0;
-                        for (var m = 0; m < items.length; m++) {
-                          var label = items[m].textContent.trim();
-                          if (label && label !== '选择主题分类') {
-                            info.typeidOptions.push({value: String(offset + m), label: label});
-                          }
-                        }
-                      }
+                    // Discuz simulateSelect 只在 select 中保留当前值；菜单项的 k_value 才是真实分类 ID。
+                    for (var item of document.querySelectorAll('#typeid_ctrl_menu li')) {
+                      var label = item.textContent.trim();
+                      if (item.k_value != null && label) types.set(String(item.k_value), label);
                     }
+                    types.forEach((label, value) => info.typeidOptions.push({value, label}));
                   }
                 }
               }
@@ -267,6 +266,13 @@ class _NewThreadPageState extends State<NewThreadPage> {
       var jsonStr = result;
       if (jsonStr.startsWith('"')) jsonStr = jsonDecode(jsonStr);
       final data = jsonDecode(jsonStr);
+      if (!mounted || generation != _formGeneration) return;
+      if (_requestedSort != null &&
+          data['submitUrl'] != '' &&
+          (data['formParams']['sortid'] ?? '') != _requestedSort) {
+        setState(() => _debugStatus = '模板不匹配，请重新选择发帖类型');
+        return;
+      }
       if (mounted) {
         setState(() {
           _sniffedSubmitUrl = data['submitUrl'];
@@ -298,17 +304,32 @@ class _NewThreadPageState extends State<NewThreadPage> {
           }
 
           final err = data['error'] ?? "";
+          if (_sniffedFormParams.containsKey('formhash')) {
+            _sorts = {
+              for (final pair in data['sorts'])
+                pair[0] as String: pair[1] as String,
+            };
+            _postNote = data['postNote'] ?? '';
+            _fieldDraft.addEntries(_postFields.map((f) => MapEntry(f.name, f)));
+            _postFields = [
+              for (final raw in data['postFields'] as List)
+                ThreadPostField.fromJson(raw)
+                  ..retainFrom(_fieldDraft[raw['name']]),
+            ];
+            _unusedAttachments.removeWhere(
+              (a) => _attachmentAids.contains(a['aid']),
+            );
+          }
 
           // 解析 typeid 分类选项
-          final rawOptions = data['typeidOptions'];
-          if (rawOptions is List && rawOptions.isNotEmpty) {
-            _typeidOptions = rawOptions
-                .map((o) => Map<String, String>.from(o as Map))
-                .toList();
-            // 默认选中第一个有值的选项
-            if (_selectedTypeid == null && _typeidOptions.isNotEmpty) {
-              _selectedTypeid = _typeidOptions.first['value'];
-            }
+          _typeidRequired = data['typeidRequired'] == true;
+          _typeidOptions = (data['typeidOptions'] as List)
+              .map((o) => Map<String, String>.from(o as Map))
+              .toList();
+          final typeids = _typeidOptions.map((o) => o['value']);
+          if (!typeids.contains(_selectedTypeid)) {
+            final initial = _sniffedFormParams['typeid'];
+            _selectedTypeid = typeids.contains(initial) ? initial : null;
           }
 
           if (_sniffedFormParams.containsKey('formhash'))
@@ -321,7 +342,70 @@ class _NewThreadPageState extends State<NewThreadPage> {
       }
     } catch (e) {
       print("❌ [NewThread] 嗅探失败: $e");
+      if (mounted && generation == _formGeneration) {
+        setState(() {
+          _sniffedFormParams = {};
+          _debugStatus = '发帖表单读取失败，请重试';
+        });
+      }
     }
+  }
+
+  Future<void> _switchTemplate(String sort) async {
+    if (_isSending || _isUploadingImage || !_sorts.containsKey(sort)) return;
+    final special = sort.startsWith('special:');
+    final uri = Uri.parse(widget.baseUrl)
+        .resolve('forum.php')
+        .replace(
+          queryParameters: {
+            'mod': 'post',
+            'action': 'newthread',
+            'fid': widget.fid,
+            'mobile': 'no',
+            if (special)
+              'special': sort.substring(8)
+            else if (sort.isNotEmpty)
+              'sortid': sort,
+          },
+        );
+    // Polls and rewards have their own editor and validation; never send them as normal threads.
+    if (special) {
+      adaptivePush(
+        context,
+        GeneralWebViewPage(url: uri.toString(), title: _sorts[sort]!),
+      );
+      return;
+    }
+    final generation = ++_formGeneration;
+    setState(() {
+      _requestedSort = sort;
+      _sniffedSubmitUrl = null;
+      _sniffedFormParams = {};
+      _unusedAttachments = [];
+      _debugStatus = '正在加载${_sorts[sort]}模板…';
+    });
+    try {
+      await _webController!.loadRequest(uri);
+    } catch (_) {
+      if (mounted && generation == _formGeneration) {
+        setState(() => _debugStatus = '模板加载失败，请重新选择发帖类型');
+      }
+    }
+  }
+
+  Future<void> _editPostFields([String? error]) async {
+    FocusScope.of(context).unfocus();
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => ThreadOptionsSheet(
+        fields: _postFields,
+        note: _postNote,
+        validationError: error,
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   // ====== 图片上传 ======
@@ -392,9 +476,8 @@ class _NewThreadPageState extends State<NewThreadPage> {
           aid = body.trim();
         }
         if (aid != null && aid != "0") {
-          _uploadedAids.add(aid);
+          _attachmentAids.add(aid);
           // 【修复】告诉 Discuz 这个 aid 属于当前帖子
-          _sniffedFormParams['attachnew[$aid]'] = '1';
           _insertBBCode("[attachimg]$aid[/attachimg]", "");
           if (mounted) _showMsg("✅ 图片已添加");
         } else {
@@ -582,8 +665,7 @@ class _NewThreadPageState extends State<NewThreadPage> {
           aid = body.trim();
         }
         if (aid != null && aid != "0") {
-          _uploadedAids.add(aid);
-          _sniffedFormParams['attachnew[$aid]'] = '1';
+          _attachmentAids.add(aid);
           _insertBBCode("$openTag$aid$closeTag", "");
           _showMsg("✅ 附件已添加");
         } else {
@@ -643,6 +725,19 @@ class _NewThreadPageState extends State<NewThreadPage> {
       _sniffForm();
       return;
     }
+    final typeid = _selectedTypeid ?? _sniffedFormParams['typeid'];
+    if (_typeidRequired &&
+        (typeid == null || typeid.isEmpty || typeid == '0')) {
+      _showMsg("请选择主题分类");
+      return;
+    }
+    for (final field in _postFields) {
+      final error = field.error;
+      if (error != null) {
+        _editPostFields(error);
+        return;
+      }
+    }
     setState(() => _isSending = true);
     Future.delayed(const Duration(seconds: 15), () {
       if (mounted && _isSending) {
@@ -662,20 +757,29 @@ class _NewThreadPageState extends State<NewThreadPage> {
 
     final js = StringBuffer();
     js.writeln("var formData = new FormData();");
-    _sniffedFormParams.forEach((k, v) {
-      if (k != 'subject' && k != 'message') {
-        js.writeln("formData.append(${jsonEncode(k)}, ${jsonEncode(v)});");
-      }
+    final fields = {
+      for (final e in _sniffedFormParams.entries)
+        if (!_postFields.any((f) => f.name == e.key)) e.key: e.value,
+      for (final aid in _attachmentAids) 'attachnew[$aid]': '1',
+      'typeid': ?typeid,
+      'subject': subject,
+      'message': message,
+      'topicsubmit': 'yes',
+    };
+    fields.forEach((k, v) {
+      js.writeln("formData.append(${jsonEncode(k)}, ${jsonEncode(v)});");
     });
-    js.writeln("formData.append('subject', ${jsonEncode(subject)});");
-    js.writeln("formData.append('message', ${jsonEncode(message)});");
-    js.writeln("formData.append('topicsubmit', 'yes');");
+    final postValues = {
+      for (final f in _postFields) f.name: f.submissionValues,
+    };
 
     _webController?.runJavaScript("""
     (async function() {
       try {
         ${js.toString()}
-        var r = await fetch('$url', { method:'POST', body:formData, credentials:'include' });
+        const postValues = ${jsonEncode(postValues)};
+        $appendThreadOptionsJs
+        var r = await fetch(${jsonEncode(url)}, { method:'POST', body:formData, credentials:'include' });
         var t = await r.text();
         PostChannel.postMessage(JSON.stringify({status:r.status,body:t}));
       } catch(e) { PostChannel.postMessage(JSON.stringify({error:e.toString()})); }
@@ -813,12 +917,14 @@ class _NewThreadPageState extends State<NewThreadPage> {
     final ready = _sniffedFormParams.containsKey('formhash');
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: forumAppBar(
+        context,
         title: const Text("发表新帖"),
         actions: [
           TextButton(
             onPressed:
                 (_isSending ||
+                    _isUploadingImage ||
                     _subjectController.text.trim().isEmpty ||
                     _messageController.text.trim().isEmpty ||
                     !ready)
@@ -880,7 +986,8 @@ class _NewThreadPageState extends State<NewThreadPage> {
               child: SizedBox(
                 height: 40,
                 child: DropdownButtonFormField<String>(
-                  value: _selectedTypeid,
+                  initialValue: _selectedTypeid,
+                  hint: const Text("选择主题分类"),
                   isDense: true,
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.symmetric(
@@ -903,7 +1010,9 @@ class _NewThreadPageState extends State<NewThreadPage> {
                         ),
                       )
                       .toList(),
-                  onChanged: (v) => setState(() => _selectedTypeid = v),
+                  onChanged: _isSending
+                      ? null
+                      : (v) => setState(() => _selectedTypeid = v),
                 ),
               ),
             ),
@@ -943,7 +1052,7 @@ class _NewThreadPageState extends State<NewThreadPage> {
                         for (final att in _unusedAttachments) {
                           final aid = att['aid'] ?? '';
                           if (aid.isNotEmpty) {
-                            _sniffedFormParams['attachnew[$aid]'] = '1';
+                            _attachmentAids.add(aid);
                             _insertBBCode("[attach]$aid[/attach]", "");
                           }
                         }
@@ -1032,6 +1141,46 @@ class _NewThreadPageState extends State<NewThreadPage> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         children: [
+          if (_sorts.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: '切换发帖类型',
+              enabled: !_isSending && !_isUploadingImage,
+              onSelected: _switchTemplate,
+              itemBuilder: (_) => [
+                for (final e in _sorts.entries)
+                  PopupMenuItem(
+                    value: e.key,
+                    child: Text(
+                      e.key.startsWith('special:')
+                          ? '${e.value}（独立网页）'
+                          : e.value,
+                    ),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    Text(
+                      _sorts[_requestedSort ??
+                              _sniffedFormParams['sortid'] ??
+                              ''] ??
+                          '发帖类型',
+                    ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          if (_postFields.isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.sell_outlined, size: 18),
+              label: const Text('标签与属性'),
+              onPressed:
+                  !_isSending && _sniffedFormParams.containsKey('formhash')
+                  ? _editPostFields
+                  : null,
+            ),
           IconButton(
             icon: const Icon(Icons.format_bold),
             tooltip: "加粗",

@@ -23,6 +23,7 @@ import 'package:html/dom.dart' as html_dom; // 保持这个，用于类型
 import 'login_page.dart';
 import 'user_detail_page.dart';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'http_service.dart';
 import 'reply_native_page.dart';
 import 'image_preview_page.dart';
@@ -1857,6 +1858,8 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
     Color bgColor = _isReaderMode
         ? _readerBgColor
         : Theme.of(context).colorScheme.surface;
+    final glassHeader = !_isReaderMode && AppGlassScope.enabledOf(context);
+    final headerTitle = Text(_displaySubject, style: const TextStyle(fontSize: 16));
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -1910,8 +1913,8 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
             },
 
             child: SafeArea(
-              // 【修复】非沉浸时内容让位到状态栏下方，杜绝文字钻进状态栏/顶部黑块
-              top: !_isReaderMode || !_readerExtendStatusBar,
+              // The glass header handles its own inset; reader mode keeps its separate preference.
+              top: _isReaderMode ? !_readerExtendStatusBar : !glassHeader,
               bottom: false,
               child: Stack(
               children: [
@@ -1925,16 +1928,14 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
                   // 【核心修复】阅读模式下增加顶部 Padding，防止文字被刘海屏遮挡
                   // 普通模式下由 SliverAppBar 占据顶部，不需要 padding
                   slivers: [
-                    if (!_isReaderMode)
+                    if (glassHeader)
+                      ThreadGlassHeader(title: headerTitle)
+                    else if (!_isReaderMode)
                       SliverAppBar(
                         floating: true,
                         pinned: false,
                         snap: true,
-                        // 【修改点】将 widget.subject 换成 _displaySubject
-                        title: Text(
-                          _displaySubject,
-                          style: const TextStyle(fontSize: 16),
-                        ),
+                        title: headerTitle,
                         centerTitle: false,
                         elevation: 0,
                         backgroundColor: bgColor,
@@ -2213,14 +2214,16 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
   }
 
   Widget _buildBottomControlBar() {
+    final glass = AppGlassScope.enabledOf(context);
+    final surface = Theme.of(context).colorScheme.surface;
     return SlideTransition(
       position: Tween<Offset>(
         begin: const Offset(0, 1),
         end: Offset.zero,
       ).animate(_hideController),
-      child: Material(
-        elevation: 20,
-        color: Theme.of(context).colorScheme.surface,
+      child: AppGlassSurface(child: Material(
+        elevation: glass ? 0 : 20,
+        color: glass ? Colors.transparent : surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
@@ -2420,7 +2423,7 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

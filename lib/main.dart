@@ -28,7 +28,7 @@ import 'user_detail_page.dart';
 import 'dart:io';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app_links/app_links.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'app_glass.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'cache_helper.dart';
@@ -58,8 +58,6 @@ final ValueNotifier<String> colorSchemeMode = ValueNotifier("default");
 final ValueNotifier<Color?> seedColor = ValueNotifier(null);
 // 【新增】加载模式开关：true = Dio代理加载 (强力模式), false = WebView原生加载 (默认)
 final ValueNotifier<bool> useDioProxyLoader = ValueNotifier(false);
-// 【新增】液态玻璃开关：true = 底部导航栏用 LiquidGlass 效果 (默认关闭，需在高级设置开启)
-final ValueNotifier<bool> useLiquidGlass = ValueNotifier(false);
 
 final GlobalKey<_ForumHomePageState> forumKey = GlobalKey();
 
@@ -323,7 +321,7 @@ void main() async {
     });
   }
 
-  runApp(const MyApp());
+  runApp(AppGlassScope(child: const MyApp()));
 }
 
 // 【新增】辅助函数：安全合并 Cookie 字符串
@@ -775,6 +773,76 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
+  Widget _mainNavigation(BuildContext context, {required bool rail}) {
+    final glass = AppGlassScope.enabledOf(context);
+    final wallpaper = customWallpaperPath.value != null;
+    final transparent = wallpaper && transparentBarsEnabled.value;
+    final theme = Theme.of(context);
+    final Color color;
+    if (glass || (!rail && transparent)) {
+      color = Colors.transparent;
+    } else if (wallpaper) {
+      color = theme.brightness == Brightness.dark
+          ? Colors.black.withOpacity(0.2)
+          : Colors.white.withOpacity(0.4);
+    } else {
+      color = theme.colorScheme.surface;
+    }
+
+    final Widget nav;
+    if (rail) {
+      nav = NavigationRail(
+        backgroundColor: color,
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+        labelType: NavigationRailLabelType.all,
+        indicatorColor: MiuiTheme.primaryLight,
+        destinations: const [
+          NavigationRailDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Text('大厅')),
+          NavigationRailDestination(icon: Icon(Icons.search), label: Text('搜索')),
+          NavigationRailDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: Text('我的')),
+        ],
+      );
+    } else {
+      nav = NavigationBar(
+        backgroundColor: color,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        selectedIndex: _selectedIndex == 0 ? 0 : _selectedIndex + 1,
+        onDestinationSelected: (i) {
+          if (i == 1) {
+            _showForumPicker();
+          } else {
+            setState(() => _selectedIndex = i > 1 ? i - 1 : i);
+          }
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '大厅'),
+          NavigationDestination(icon: Icon(Icons.add_box_outlined), selectedIcon: Icon(Icons.add_box), label: '发帖'),
+          NavigationDestination(icon: Icon(Icons.search), label: '搜索'),
+          NavigationDestination(icon: NoticeBadge(child: Icon(Icons.person_outline)), selectedIcon: NoticeBadge(child: Icon(Icons.person)), label: '我的'),
+        ],
+      );
+    }
+
+    if (glass) {
+      return Padding(
+        padding: rail
+            ? const EdgeInsets.symmetric(horizontal: 4, vertical: 8)
+            : const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: AppGlassSurface(radius: rail ? 24 : 28, child: nav),
+      );
+    }
+    if (!transparent && !(rail && wallpaper)) return nav;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: import_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: nav,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // 【核心修复】将 PopScope 放到最外层，全局拦截物理返回键和全面屏侧滑手势
@@ -818,9 +886,10 @@ class _MainScreenState extends State<MainScreen> {
         SystemNavigator.pop();
       },
       // 下面包裹原本的所有 UI 逻辑
-      child: ValueListenableBuilder<String?>(
-        valueListenable: customWallpaperPath,
-        builder: (context, wallpaperPath, child) {
+      child: ListenableBuilder(
+        listenable: Listenable.merge([customWallpaperPath, transparentBarsEnabled]),
+        builder: (context, child) {
+          final wallpaperPath = customWallpaperPath.value;
           return Stack(
             children: [
               // 1. 全局背景层
@@ -869,8 +938,8 @@ class _MainScreenState extends State<MainScreen> {
                       backgroundColor: wallpaperPath != null
                           ? Colors.transparent
                           : Theme.of(context).colorScheme.surface,
-                      extendBody:
-                          wallpaperPath != null && transparentBarsEnabled.value,
+                      extendBody: !isTablet && (AppGlassScope.enabledOf(context) ||
+                          (wallpaperPath != null && transparentBarsEnabled.value)),
                       body: IndexedStack(
                         index: _selectedIndex,
                         children: _pages,
@@ -878,125 +947,7 @@ class _MainScreenState extends State<MainScreen> {
                       // 手机底栏 (平板不显示)
                       bottomNavigationBar: isTablet
                           ? null
-                          : ValueListenableBuilder<bool>(
-                              valueListenable: transparentBarsEnabled,
-                              builder: (context, enabled, _) {
-                                final bool useTransparent =
-                                    wallpaperPath != null && enabled;
-                                // 【液态玻璃】非默认，高级设置里开启后，
-                                // 底部导航栏变成悬浮玻璃药丸，用 LiquidGlass 折射背景
-                                return ValueListenableBuilder<bool>(
-                                  valueListenable: useLiquidGlass,
-                                  builder: (context, liquidGlassOn, _) {
-                                    final Widget navBar = NavigationBar(
-                                      backgroundColor: useTransparent
-                                          ? Colors.transparent
-                                          : (wallpaperPath != null
-                                                ? (Theme.of(
-                                                            context,
-                                                          ).brightness ==
-                                                          Brightness.dark
-                                                      ? Colors.black
-                                                            .withOpacity(0.2)
-                                                      : Colors.white
-                                                            .withOpacity(0.4))
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.surface),
-                                      elevation: wallpaperPath != null ? 0 : 0,
-                                      shadowColor: Colors.transparent,
-                                      surfaceTintColor: Colors.transparent,
-                                      selectedIndex: _selectedIndex == 0
-                                          ? 0
-                                          : _selectedIndex + 1,
-                                      onDestinationSelected: (int index) {
-                                        if (index == 1) {
-                                          _showForumPicker();
-                                        } else {
-                                          setState(() {
-                                            _selectedIndex = index > 1
-                                                ? index - 1
-                                                : index;
-                                          });
-                                        }
-                                      },
-                                      destinations: [
-                                        NavigationDestination(
-                                          icon: Icon(Icons.home_outlined),
-                                          selectedIcon: Icon(Icons.home),
-                                          label: '大厅',
-                                        ),
-                                        NavigationDestination(
-                                          icon: Icon(Icons.add_box_outlined),
-                                          selectedIcon: Icon(Icons.add_box),
-                                          label: '发帖',
-                                        ),
-                                        NavigationDestination(
-                                          icon: Icon(Icons.search),
-                                          label: '搜索',
-                                        ),
-                                        NavigationDestination(
-                                          icon: const NoticeBadge(
-                                              child: Icon(Icons.person_outline)),
-                                          selectedIcon: const NoticeBadge(
-                                              child: Icon(Icons.person)),
-                                          label: '我的',
-                                        ),
-                                      ],
-                                    );
-
-                                    if (liquidGlassOn) {
-                                      return Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          14,
-                                          0,
-                                          14,
-                                          10,
-                                        ),
-                                        child: LiquidGlass.withOwnLayer(
-                                          shape: LiquidRoundedRectangle(
-                                            borderRadius: 28, // 药丸圆角
-                                          ),
-                                          settings: LiquidGlassSettings(
-                                            // 轻微磨砂 + 一点玻璃着色，可随手感调整
-                                            glassColor: Theme.of(
-                                              context,
-                                            ).colorScheme.surface.withValues(
-                                              alpha: 0.35,
-                                            ),
-                                            blur: 9,
-                                            thickness: 10,
-                                            lightIntensity: 0.35,
-                                            visibility: 0.95,
-                                          ),
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              28,
-                                            ),
-                                            child: navBar,
-                                          ),
-                                        ),
-                                      );
-                                    }
-
-                                    return ClipRRect(
-                                      child: BackdropFilter(
-                                        filter: useTransparent
-                                            ? import_ui.ImageFilter.blur(
-                                                sigmaX: 10,
-                                                sigmaY: 10,
-                                              )
-                                            : import_ui.ImageFilter.blur(
-                                                sigmaX: 0,
-                                                sigmaY: 0,
-                                              ),
-                                        child: navBar,
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                            ),
+                          : _mainNavigation(context, rail: false),
                     );
 
                     // 手机竖屏：直接显示
@@ -1010,43 +961,7 @@ class _MainScreenState extends State<MainScreen> {
                           : null,
                       body: Row(
                         children: [
-                          ClipRect(
-                            child: BackdropFilter(
-                              filter: import_ui.ImageFilter.blur(
-                                sigmaX: 10.0,
-                                sigmaY: 10.0,
-                              ),
-                              child: NavigationRail(
-                                backgroundColor: wallpaperPath != null
-                                    ? (Theme.of(context).brightness ==
-                                              Brightness.dark
-                                          ? Colors.black.withOpacity(0.2)
-                                          : Colors.white.withOpacity(0.4))
-                                    : Theme.of(context).colorScheme.surface,
-                                selectedIndex: _selectedIndex,
-                                onDestinationSelected: (int index) =>
-                                    setState(() => _selectedIndex = index),
-                                labelType: NavigationRailLabelType.all,
-                                indicatorColor: MiuiTheme.primaryLight,
-                                destinations: const [
-                                  NavigationRailDestination(
-                                    icon: Icon(Icons.home_outlined),
-                                    selectedIcon: Icon(Icons.home),
-                                    label: Text('大厅'),
-                                  ),
-                                  NavigationRailDestination(
-                                    icon: Icon(Icons.search),
-                                    label: Text('搜索'),
-                                  ),
-                                  NavigationRailDestination(
-                                    icon: Icon(Icons.person_outline),
-                                    selectedIcon: Icon(Icons.person),
-                                    label: Text('我的'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          _mainNavigation(context, rail: true),
                           const VerticalDivider(thickness: 1, width: 1),
                           SizedBox(width: 380, child: mainListContent),
                           const VerticalDivider(thickness: 1, width: 1),
@@ -1120,6 +1035,7 @@ class _ForumHomePageState extends State<ForumHomePage> {
   Map<String, Forum> _forumsMap = {};
   bool _isLoading = true;
   WebViewController? _hiddenController;
+  late final Future<void> _webViewReady;
   Timer? _timeoutTimer;
   bool _apiHttpFallbackTried = false;
   int _totalNotices = 0; // 总提醒数
@@ -1130,15 +1046,12 @@ class _ForumHomePageState extends State<ForumHomePage> {
   @override
   void initState() {
     super.initState();
-    _initHiddenWebView();
-
-    // 【修改点】不要在 initState 里直接做强力请求
-    // 给 Flutter 渲染引擎 500 毫秒的时间完成启动和渲染
+    _loadCacheData();
+    _webViewReady = _initHiddenWebView().catchError((Object error) {
+      debugPrint("首页 WebView 初始化失败: $error");
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadHotCache(); // 先读缓存
-      Future.delayed(const Duration(milliseconds: 800), () {
-        if (mounted) _fetchData(); // 延迟一小会儿再发起网络，避开系统启动时的资源抢占
-      });
+      if (mounted) _fetchData();
     });
   }
 
@@ -1163,9 +1076,6 @@ class _ForumHomePageState extends State<ForumHomePage> {
   // 在 _ForumHomePageState 类中
 
   Future<void> _initHiddenWebView() async {
-    // 0. 【极速优化】先加载缓存数据，让用户这就看到界面
-    _loadCacheData();
-
     // 1. 读取本地 Cookie
     final prefs = await SharedPreferences.getInstance();
     final String savedCookie = prefs.getString('saved_cookie_string') ?? "";
@@ -1248,31 +1158,25 @@ class _ForumHomePageState extends State<ForumHomePage> {
         _hiddenController = controller;
       });
     }
-
-    // 3. 开始加载 (带上 Header 双重保险)
-    _fetchData();
   }
 
   // 【新增】读取本地缓存数据
   Future<void> _loadCacheData() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final String? cacheJson = prefs.getString('home_page_cache');
 
     if (cacheJson != null && _categories.isEmpty) {
       print("🚀 命中本地缓存，立即渲染！");
       try {
-        var data = jsonDecode(cacheJson);
-        // 复用 _processData 来解析数据
-        _processData(data);
-        // 注意：_processData 内部会调用 setState，但我们可能还想保持 _isLoading = true
-        // 实际上 _processData 会把 _isLoading 设为 false，这对于"秒开"体验是可以的
-        // 后台的 _fetchData 仍然会继续跑，并在数据回来后再次调用 _processData 刷新界面
+        final variables = jsonDecode(cacheJson)['Variables'];
+        if (variables != null) _showForumLists(variables);
       } catch (e) {
         print("⚠️ 缓存解析失败: $e");
       }
     }
     // 【新增】同时预加载热门帖子缓存
-    _loadHotThreadCache();
+    _loadHotCache(prefs);
   }
 
   // ==========================================
@@ -1313,6 +1217,8 @@ class _ForumHomePageState extends State<ForumHomePage> {
     // 4. 第二轮尝试：如果 Dio 失败 (Cookie 失效)，启动 WebView 预热
     print("⚠️ Dio 代理失效，启动 WebView 预热...");
     try {
+      await _webViewReady;
+      if (!mounted) return;
       // 让 WebView 去访问一下手机版主页，以此刷新 Session
       await _hiddenController?.loadRequest(
         Uri.parse('${currentBaseUrl.value}forum.php?mobile=2'),
@@ -1335,7 +1241,7 @@ class _ForumHomePageState extends State<ForumHomePage> {
       // 解析板块
       String homeJson = results[0];
       if (homeJson.startsWith('"')) homeJson = jsonDecode(homeJson);
-      _processData(jsonDecode(homeJson));
+      _processData(jsonDecode(homeJson), refreshHotThreads: false);
 
       // 解析热门
       String hotJson = results[1];
@@ -1618,13 +1524,11 @@ class _ForumHomePageState extends State<ForumHomePage> {
     return false;
   }
 
-  // 【最终版】独立加载热门帖子 (支持写入缓存 + 传入Cookie)
-  Future<void> _fetchHotThreads({String? overrideCookie}) async {
+  Future<void> _fetchHotThreads() async {
     final dio = Dio();
     try {
       final prefs = await SharedPreferences.getInstance();
-      String cookieToUse =
-          overrideCookie ?? prefs.getString('saved_cookie_string') ?? "";
+      final cookieToUse = prefs.getString('saved_cookie_string') ?? "";
 
       // 1. 如果没有 Cookie，直接不请求网络，但是！不要 return！
       // 后面可能还要处理缓存逻辑（虽然这里是 fetch，但保持结构清晰）
@@ -1691,10 +1595,10 @@ class _ForumHomePageState extends State<ForumHomePage> {
   }
 
   // 【新增】读取本地热门缓存 (秒开的关键)
-  Future<void> _loadHotCache() async {
+  void _loadHotCache(SharedPreferences prefs) {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      String? cacheStr = prefs.getString('hot_threads_cache_v2');
+      final cacheStr = prefs.getString('hot_threads_cache_v2') ??
+          prefs.getString('hot_thread_cache');
 
       if (cacheStr != null && cacheStr.isNotEmpty) {
         List<dynamic> cachedList = jsonDecode(cacheStr);
@@ -1711,28 +1615,8 @@ class _ForumHomePageState extends State<ForumHomePage> {
     }
   }
 
-  // 【新增】读取热门帖子缓存
-  Future<void> _loadHotThreadCache() async {
-    if (_hotThreads.isNotEmpty) return; // 如果已有数据就不读缓存了
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      String? cacheStr = prefs.getString('hot_thread_cache');
-      if (cacheStr != null && cacheStr.isNotEmpty) {
-        final List<dynamic> list = jsonDecode(cacheStr);
-        if (mounted) {
-          setState(() {
-            _hotThreads = list;
-          });
-          print("💾 [HotThread] 已加载本地缓存 ${list.length} 条");
-        }
-      }
-    } catch (e) {
-      print("⚠️ 读取热门缓存失败: $e");
-    }
-  }
-
   // 抽取出的数据处理逻辑
-  void _processData(dynamic data) async {
+  void _processData(dynamic data, {bool refreshHotThreads = true}) async {
     // 处理 to_login 错误 (Cookie 失效)
     if (data['error'] == 'to_login' ||
         (data['Message'] != null &&
@@ -1746,15 +1630,8 @@ class _ForumHomePageState extends State<ForumHomePage> {
       }
       return;
     }
-    // 【关键修复】只有在确定 API 返回了有效列表时才更新热门，防止用空值覆盖缓存
-    print("🔄 [HotThread] 主页就绪，开始更新热门帖子...");
     final prefs = await SharedPreferences.getInstance();
-    String validCookie = prefs.getString('saved_cookie_string') ?? "";
-
-    // 延迟一下，让主列表渲染完，避免热门 banner 加载导致的视觉卡顿
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) _fetchHotThreads(overrideCookie: validCookie);
-    });
+    if (!mounted) return;
     if (data['Variables'] == null) {
       print("⚠️ 数据解析异常: 缺少 Variables 字段");
       if (mounted) {
@@ -1768,16 +1645,6 @@ class _ForumHomePageState extends State<ForumHomePage> {
 
     // === 开始解析 Variables ===
     var variables = data['Variables'];
-    // 解析通知数量
-    if (variables['notice'] != null) {
-      int prompt =
-          int.tryParse(variables['notice']['newprompt'].toString()) ?? 0;
-      int pm = int.tryParse(variables['notice']['newpm'].toString()) ?? 0;
-      setState(() {
-        _newNoticeCount = prompt + pm;
-      });
-    }
-
     // 1. 更新用户信息
     String newName = variables['member_username'].toString();
     String newUid = variables['member_uid'].toString();
@@ -1817,6 +1684,16 @@ class _ForumHomePageState extends State<ForumHomePage> {
       }
     }
 
+    if (!mounted) return;
+    _timeoutTimer?.cancel();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _showForumLists(variables);
+    _syncLatestCookie();
+    if (refreshHotThreads) _fetchHotThreads();
+  }
+
+  // 缓存和网络共用渲染；读缓存不改会话，也不触发热门请求。
+  void _showForumLists(dynamic variables) {
     // 2. 解析分区 (catlist)
     List<Category> tempCats = [];
     var rawCatList = variables['catlist'];
@@ -1848,28 +1725,16 @@ class _ForumHomePageState extends State<ForumHomePage> {
     }
 
     print("✅ 解析成功: 获取到 ${tempCats.length} 个分区, ${tempForumMap.length} 个板块");
-    _syncLatestCookie();
-
-    if (mounted) {
-      _timeoutTimer?.cancel();
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      setState(() {
-        _categories = tempCats;
-        _forumsMap = tempForumMap;
-        _isLoading = false;
-      });
-
-      // 👇👇👇【这里发起网络请求】👇👇👇
-      // 此时主页加载成功，Cookie 绝对是好的。
-      // 我们发起请求去更新热门数据（覆盖刚才显示的缓存）
-      print("🔄 [HotThread] 主页就绪，开始更新热门帖子...");
-
-      // 读取最新的 Cookie 传进去
-      final prefs = await SharedPreferences.getInstance();
-      String validCookie = prefs.getString('saved_cookie_string') ?? "";
-      _fetchHotThreads(overrideCookie: validCookie);
-      // 👆👆👆👆👆👆
-    }
+    setState(() {
+      final notice = variables['notice'];
+      if (notice != null) {
+        _newNoticeCount = (int.tryParse('${notice['newprompt']}') ?? 0) +
+            (int.tryParse('${notice['newpm']}') ?? 0);
+      }
+      _categories = tempCats;
+      _forumsMap = tempForumMap;
+      _isLoading = false;
+    });
   }
 
   // 【新增】自动同步 WebView 的 Cookie 到本地
@@ -2008,45 +1873,53 @@ class _ForumHomePageState extends State<ForumHomePage> {
                   final wallpaperPath = customWallpaperPath.value;
                   bool useTransparent =
                       wallpaperPath != null && transparentBarsEnabled.value;
+                  final glass = AppGlassScope.enabledOf(context);
                   return SliverAppBar(
                     expandedHeight: 110.0,
                     floating: false,
                     pinned: true,
-                    backgroundColor: useTransparent
+                    forceMaterialTransparency: glass,
+                    backgroundColor: glass || useTransparent
                         ? Colors.transparent
                         : Theme.of(context).colorScheme.surface,
                     elevation: 0,
-                    flexibleSpace: FlexibleSpaceBar(
-                      centerTitle: false,
-                      titlePadding: const EdgeInsets.only(left: 20, bottom: 14),
-                      title: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            "发现",
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 26,
-                              letterSpacing: 0.5,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 3),
-                            child: Text(
-                              "GiantessWaltz",
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: MiuiTheme.textSecondary,
-                                fontWeight: FontWeight.w400,
+                    flexibleSpace: Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        if (glass) const FlushTopGlassBackdrop(),
+                        FlexibleSpaceBar(
+                          centerTitle: false,
+                          titlePadding: const EdgeInsets.only(left: 20, bottom: 14),
+                          title: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                "发现",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 26,
+                                  letterSpacing: 0.5,
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 3),
+                                child: Text(
+                                  "GiantessWaltz",
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: MiuiTheme.textSecondary,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-
                     actions: [
                       Padding(
                         padding: const EdgeInsets.only(top: 10, right: 5),
@@ -3321,7 +3194,7 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: customWallpaperPath.value != null
           ? Colors.transparent
           : Theme.of(context).colorScheme.surface,
-      appBar: AppBar(
+      appBar: forumAppBar(context,
         title: Text(
           "个人中心",
           style: TextStyle(

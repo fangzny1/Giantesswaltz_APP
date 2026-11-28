@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'forum_extras_api.dart';
+import 'app_glass.dart';
 import 'main.dart';
 import 'thread_detail_page.dart';
 
@@ -91,7 +92,8 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                     : Theme.of(context).colorScheme.surfaceContainerHighest)
                 : null,
             extendBodyBehindAppBar: useTransparent,
-            appBar: AppBar(
+            appBar: forumAppBar(
+              context,
               title: const Text("发现"),
               backgroundColor: useTransparent ? Colors.transparent : null,
               elevation: useTransparent ? 0 : null,

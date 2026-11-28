@@ -6,7 +6,7 @@
 
 一个面向 **GiantessWaltz 论坛（Discuz! X3.4 架构）** 的第三方 Flutter 安卓客户端：原生 API 驱动（不爬网页），Cookie 鉴权，主打离线整本阅读 / 小说模式 / 自定义壁纸 / 双线路切换。
 
-- 版本：v2.1.0（`kAppVersion`，forum_model.dart）
+- 版本：v3.1.3（`kAppVersion`，forum_model.dart；Android 构建版本 `3.1.3+6`）
 - 仓库：https://github.com/fangzny1/Giantesswaltz_APP
 - 更新服务器：kUpdateUrl = `https://fangzny-myupdate-gw-app.hf.space/update`（Python FastAPI）
 - 网络是核心：**主要围绕 Discuz 移动端 JSON API + Cookie 续命 + Cloudflare 对抗** 展开，所有疑难 bug 基本都在这条链路上。
@@ -16,7 +16,7 @@
 - Flutter (Dart)，主目标 Android；ios/web/linux/macos/windows 目录都在但未深度维护
 - 网络：[dio](http://pub.dev/packages/dio) + [native_dio_adapter](http://pub.dev/packages/native_dio_adapter)（图片下载加速）
 - HTML 渲染：flutter_widget_from_html；WebView：[webview_flutter](http://pub.dev/packages/webview_flutter)（隐藏 WebView 预热带 Cookie）
-- 特效：[liquid_glass_renderer](http://pub.dev/packages/liquid_glass_renderer) v0.2.0-dev.4（LiquidGlass，**非默认**，设置在「外观」里开，作用于手机底栏）
+- 特效：[liquid_glass_renderer](http://pub.dev/packages/liquid_glass_renderer) v0.2.0-dev.4（LiquidGlass，**非默认**，用于导航、标题栏和阅读工具栏）
 - 缓存：flutter_cache_manager + flutter_cache_manager_dio + SharedPreferences
 - 持久化：SharedPreferences（大量 JSON 字符串直接存里面）
 - 其它：app_links（深链）、receive_sharing_intent（分享唤起）、image_picker、file_picker、cached_network_image、url_launcher
@@ -103,6 +103,15 @@ lib/
 
 注意：若服务器本身对新域名鉴权有差异（两域名非同一实例），可能仍有短暂等待或需要手动重登——此修复目标是让 App 自动完成"续命→重试"，不再依赖重启。
 
+## 发帖：选了主题分类仍提示未选（已修复）
+
+- `lib/new_thread_page.dart`：`fid` 是版块 ID，`typeid` 是版块内的主题分类。桌面模板的 `#typeid_ctrl` 只显示名称；Discuz `simulateSelect` 会把原生 `select` 缩成一个当前值，完整分类 ID 在 `#typeid_ctrl_menu li` 的 **JS 属性 `k_value`**，不是 HTML attribute，也不是列表序号。未转换的模板直接读 `option.value`。
+- `_sendPost` 用 Flutter 当前选择覆盖打开页面时的 `typeid` 快照，最终 `FormData` 中只有一个同名字段。`0` 是未选占位值，是否必选看表单，不要把所有板块都设成必选。
+- 不发帖也能复核：登录测试专区（`fid=111`）的发帖页，切换分类后检查 `new FormData(document.getElementById('postform')).getAll('typeid')`。例如本次“灵感交流”是 `["104"]`，不是第 2 项的 `["2"]`；不要在客户端硬编码示例 ID。
+- 高级发帖还有一层 **模板 `sortid`**，不是 `typeid`。从本版 `switchpost` 标签读取可选模板，切换要重新加载表单，保留该页真实的 `sortid` / `selectsortid`。`111` 初次进入是普通帖，`123` 默认原创；转载 / 二创增加原作标题、作者、来源、网址，翻译另有选填的中文标题。另见 Sizebox 的“模型发布”、极限领域的“含付费链结”；不要按版块写死字段或必填性。
+- `thread_post_options.dart` 读取模板行的 `th` / `.rq` / 说明和真实选项。多选（如 `typeoption[Nclass][]`）在 FormData 是重复键，不是逗号串；`AIclass=0` 是合法单选。`tags` 是另一个文本字段，提交前由站点 `updateTagStringByClass(true)` 合并属性标签。投票和悬赏是 `special`，走独立网页表单，不走普通帖提交。
+- 验证模板差异可选这些入口：聊天广场（`51`）普通帖；文章大赛（`164`）只列原创；Pixiv 辑（`146`）普通帖 / 转载；Sizebox（`54`）模型发布有“关联作品分类”；极限领域（`125`）付费链接有“网站类型 / 货币类型”。实际以当前账号在发帖页获得的模板为准。
+
 ## ✅ 签名问题（已解决：统一 Release 签名入库）
 
 **改动**（commit `f013d78`）：
@@ -118,9 +127,8 @@ lib/
 ## ✨ LiquidGlass 液态玻璃效果（非默认）
 
 - 依赖 `liquid_glass_renderer: ^0.2.0-dev.4`（已 pub get）
-- 全局开关：`useLiquidGlass`（ValueNotifier\<bool>，main.dart 顶部），prefs key `use_liquid_glass`，**默认 false**
-- 入口：settings_page.dart「外观与动画 → 液态玻璃底栏 (实验性)」SwitchListTile
-- 作用点：**手机模式底部导航栏**。开启后 `ClipRRect+BackdropFilter` 换成 `LiquidGlass.withOwnLayer`（`LiquidRoundedRectangle` 药丸形 + `LiquidGlassSettings(blur:9, thickness:10, lightIntensity:0.35)`），折射背景；GPU 不支持 shader 时库自动回退 FakeGlass。参数在 main.dart nav bar 分支里可随手调。
+- 全局开关：`lib/app_glass.dart` 的 `useLiquidGlass`，沿用 prefs key `use_liquid_glass`，**默认 false**。入口：高级设置 → 外观与动画 → 液态玻璃 (实验性)。`AppGlassScope` 位于 Navigator 之上，已打开的页面也响应开关。
+- 标准页面用 `forumAppBar`；手机底栏、平板侧栏、折叠标题栏和小说 / 画廊 / 帖子阅读工具栏复用 `AppGlassSurface`。关闭时不用玻璃渲染层，沿用原主题、渐变和壁纸透明设置。不要在列表项、正文或图片上逐个创建玻璃层。
 - 注意：需要 Impeller（Flutter 3.47 安卓默认开启，Manifest 里无禁用项）；低端机/老设备慎开，有性能开销；当前是"尝试"级特性。
 
 ## 构建 / 运行命令
@@ -143,8 +151,10 @@ flutter build apk --release        # 产物在 build/app/outputs/，签名用 gw
 - `_safeMergeCookies`（main.dart 321 行）与 `mergeCookies`（forum_model.dart 68 行）是两个版本，别混用。
 - 全局图片并发用 `PoliteFileService`（本站图故意 50ms 限流，外链全速）。
 - SharedPreferences 里 `home_page_cache` / `hot_threads_cache_v2` 是首页秒开缓存；改 UI 或切换线路后记得清。
+- 首页首帧后发起一次刷新，WebView 初始化完成不要再重复发起；本地首页缓存只渲染列表，不应触发热帖请求或写回旧会话。板块列表和用户详情走 `HttpService`，不需要空 WebView 占位。
 - 改 HTML 渲染相关主要在 thread_detail_page.dart / ultra_reader_page.dart，里面维护着自己的 cookie 快照 `_userCookies`，要用 `cookieVersion` 推失效。
 - Android `local.properties` 里 SDK 路径、`.flutter-plugins-dependencies` 别提交到 git。
+- 性能 / Rust 评估见 `DEVELOPMENT.md` 第 5 节。优先量离线全文搜索的全库扫描（`offline_search_service.dart`）和备份 ZIP 的峰值内存（`offline_transfer.dart`）；小说打印页解析已走后台 `compute`，不要因为在线阅读等待就重写解析器。
 
 ## 会话速查
 

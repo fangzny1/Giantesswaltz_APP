@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'app_glass.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -798,7 +799,8 @@ class _ReplyNativePageState extends State<ReplyNativePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: forumAppBar(
+        context,
         title: const Text("回复帖子"),
         actions: [
           TextButton(

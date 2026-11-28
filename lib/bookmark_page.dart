@@ -3,6 +3,7 @@ import 'package:giantesswaltz_app/ultra_reader_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 import 'dart:io';
 import 'main.dart'; // For customWallpaperPath and currentTheme
@@ -82,7 +83,8 @@ class _BookmarkPageState extends State<BookmarkPage> {
         return Scaffold(
           backgroundColor: useTransparent ? Colors.transparent : null,
           extendBodyBehindAppBar: useTransparent,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: const Text("阅读书签"),
             backgroundColor: useTransparent ? Colors.transparent : null,
             elevation: useTransparent ? 0 : null,

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'dart:convert';
 import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 import 'friend_list_page.dart';
-import 'login_page.dart';
 import 'http_service.dart'; // 引入 HttpService
 import 'main.dart'; // 引入全局变量
 
@@ -78,7 +77,6 @@ class UserDetailPage extends StatefulWidget {
 }
 
 class _UserDetailPageState extends State<UserDetailPage> {
-  late final WebViewController _hiddenController; // 仅用于维持 Cookie 活性
   final ScrollController _scrollController = ScrollController();
 
   List<UserThreadItem> _threads = [];
@@ -98,7 +96,6 @@ class _UserDetailPageState extends State<UserDetailPage> {
   @override
   void initState() {
     super.initState();
-    _initWebView();
     _scrollController.addListener(_onScroll);
 
     // 并发加载
@@ -117,13 +114,6 @@ class _UserDetailPageState extends State<UserDetailPage> {
             _scrollController.position.maxScrollExtent - 200) {
       _loadMore();
     }
-  }
-
-  void _initWebView() {
-    _hiddenController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(kUserAgent);
-    // 这里不需要 loadRequest，只是占位，请求全部走 HttpService
   }
 
   Future<void> _refresh() async {
@@ -426,6 +416,7 @@ class _UserDetailPageState extends State<UserDetailPage> {
       animation: Listenable.merge([customWallpaperPath, forumCardOpacity]),
       builder: (context, _) {
         final wallpaperPath = customWallpaperPath.value;
+        final glass = AppGlassScope.enabledOf(context);
         final useTransparent =
             wallpaperPath != null && transparentBarsEnabled.value;
         return Scaffold(
@@ -470,7 +461,17 @@ class _UserDetailPageState extends State<UserDetailPage> {
                   controller: _scrollController,
                   slivers: [
                     SliverAppBar.large(
-                      title: Text(_userProfile?.username ?? widget.username),
+                      forceMaterialTransparency: glass,
+                      title: glass ? null : Text(_userProfile?.username ?? widget.username),
+                      flexibleSpace: glass
+                          ? AppGlassSurface(
+                              child: FlexibleSpaceBar(
+                                title: Text(_userProfile?.username ?? widget.username,
+                                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                                titlePadding: const EdgeInsetsDirectional.fromSTEB(72, 0, 104, 16),
+                              ),
+                            )
+                          : null,
                       backgroundColor: useTransparent
                           ? Colors.transparent
                           : null,
@@ -528,11 +529,6 @@ class _UserDetailPageState extends State<UserDetailPage> {
                     _buildThreadSliverList(wallpaperPath),
                   ],
                 ),
-              ),
-              SizedBox(
-                height: 0,
-                width: 0,
-                child: WebViewWidget(controller: _hiddenController),
               ),
             ],
           ),

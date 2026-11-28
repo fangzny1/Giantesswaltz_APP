@@ -4,6 +4,7 @@ import 'package:giantesswaltz_app/forum_model.dart';
 import 'package:giantesswaltz_app/new_thread_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'miui_theme.dart';
+import 'app_glass.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -14,7 +15,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   double _imageTimeout = 15.0;
-  bool _liquidGlass = false; // 液态玻璃底栏（非默认，实验性）
   double _cacheMaxObjects = 1000.0;
   double _cacheStaleDays = 7.0;
   double _cardOpacity = 0.7;
@@ -56,14 +56,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
   // 【液态玻璃】开关：实时生效，底层不支持着色器时库会自动回退到近似效果
   Future<void> _setLiquidGlass(bool val) async {
-    setState(() => _liquidGlass = val);
     useLiquidGlass.value = val;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('use_liquid_glass', val);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(val ? "已开启液态玻璃底栏" : "已关闭液态玻璃底栏"),
+          content: Text(val ? "已开启液态玻璃" : "已恢复原有外观"),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(milliseconds: 800),
         ),
@@ -78,7 +77,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _cacheMaxObjects = (prefs.getInt('cache_max_objects') ?? 1000).toDouble();
       _cacheStaleDays = (prefs.getInt('cache_stale_days') ?? 7).toDouble();
       _cardOpacity = prefs.getDouble('forum_card_opacity') ?? 0.7;
-      _liquidGlass = prefs.getBool('use_liquid_glass') ?? false;
       _transitionType =
           prefs.getString('transition_animation_type') ?? "default";
       _colorSchemeMode = prefs.getString('color_scheme_mode') ?? "default";
@@ -241,7 +239,7 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context, path, _) {
         return Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: AppBar(title: const Text("高级设置")),
+          appBar: forumAppBar(context, title: const Text("高级设置")),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -340,11 +338,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       Icons.blur_on,
                       color: MiuiTheme.primaryColor,
                     ),
-                    title: const Text("液态玻璃底栏 (实验性)"),
+                    title: const Text("液态玻璃 (实验性)"),
                     subtitle: const Text(
-                      "开启后底部导航栏变为液态玻璃效果（折射背景）。需支持 GPU 着色器；不支持时自动回退近似效果。",
+                      "为各页标题栏、导航和阅读工具栏开启玻璃效果。立即生效；低性能设备建议保持关闭。",
                     ),
-                    value: _liquidGlass,
+                    value: AppGlassScope.enabledOf(context),
                     activeColor: MiuiTheme.primaryColor,
                     onChanged: _setLiquidGlass,
                   ),
@@ -791,16 +789,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildSettingCard({required List<Widget> children}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
       ),
     );
   }

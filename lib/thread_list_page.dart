@@ -1,13 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:giantesswaltz_app/http_service.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'dart:convert';
 import 'dart:io'; // 用于 File
 // 必须引用
 import 'package:html/parser.dart' as html_parser; // 确保顶部有这个
 import 'forum_model.dart';
-import 'login_page.dart'; // 引用 kUserAgent
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 import 'main.dart'; // 引用全局配置 useDioProxyLoader, customWallpaperPath 等
 
@@ -22,7 +21,6 @@ class ThreadListPage extends StatefulWidget {
 }
 
 class _ThreadListPageState extends State<ThreadListPage> {
-  late final WebViewController _hiddenController;
   final ScrollController _scrollController = ScrollController();
   int _currentTypeId = 0; // 0 表示全部
   Map<String, String> _threadTypes = {}; // 存储分类：{ "62": "短篇小说", "63": "长篇小说" }
@@ -39,7 +37,6 @@ class _ThreadListPageState extends State<ThreadListPage> {
   @override
   void initState() {
     super.initState();
-    _initWebView();
     _scrollController.addListener(_onScroll);
 
     // 初始加载第一页
@@ -50,13 +47,6 @@ class _ThreadListPageState extends State<ThreadListPage> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  // WebView 初始化：仅用于在后台同步 Cookie，不直接参与解析列表
-  void _initWebView() {
-    _hiddenController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(kUserAgent);
   }
 
   void _onScroll() {
@@ -235,7 +225,8 @@ class _ThreadListPageState extends State<ThreadListPage> {
                   : Theme.of(context).colorScheme.surfaceContainerHighest)
               : null,
           extendBodyBehindAppBar: useTransparent,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: Text(widget.forumName),
             backgroundColor: useTransparent ? Colors.transparent : null,
             actions: [
@@ -280,11 +271,6 @@ class _ThreadListPageState extends State<ThreadListPage> {
                     Expanded(child: _buildList()),
                   ],
                 ),
-              ),
-              SizedBox(
-                height: 0,
-                width: 0,
-                child: WebViewWidget(controller: _hiddenController),
               ),
             ],
           ),

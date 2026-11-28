@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'dart:convert';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'global_cache_widget_factory.dart';
 import 'printable_parser.dart';
 
@@ -494,8 +495,9 @@ class _UltraReaderPageState extends State<UltraReaderPage>
         begin: const Offset(0, -1),
         end: Offset.zero,
       ).animate(_hideController),
-      child: Container(
-        color: theme.surface.withOpacity(0.98),
+      child: AppGlassSurface(
+        tint: theme.surface,
+        fallbackDecoration: BoxDecoration(color: theme.surface.withOpacity(0.98)),
         child: SafeArea(
           bottom: false,
           child: SizedBox(
@@ -672,9 +674,9 @@ class _UltraReaderPageState extends State<UltraReaderPage>
         begin: const Offset(0, 1),
         end: Offset.zero,
       ).animate(_hideController),
-      child: Container(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
-        decoration: BoxDecoration(
+      child: AppGlassSurface(
+        tint: theme.surface,
+        fallbackDecoration: BoxDecoration(
           color: theme.surface.withOpacity(0.98),
           boxShadow: [
             BoxShadow(
@@ -684,6 +686,7 @@ class _UltraReaderPageState extends State<UltraReaderPage>
             ),
           ],
         ),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

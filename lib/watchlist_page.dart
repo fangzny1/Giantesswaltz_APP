@@ -5,6 +5,7 @@ import 'main.dart';
 
 import 'thread_detail_page.dart';
 import 'thread_watch_store.dart';
+import 'app_glass.dart';
 
 /// 追更（订阅）列表：看谁更新了新楼层，直达新楼。
 class WatchListPage extends StatefulWidget {
@@ -81,7 +82,8 @@ class _WatchListPageState extends State<WatchListPage> {
                   : Theme.of(context).colorScheme.surfaceContainerHighest)
               : null,
           extendBodyBehindAppBar: useTransparent,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: const Text("追更订阅"),
             backgroundColor: useTransparent ? Colors.transparent : null,
             elevation: useTransparent ? 0 : null,

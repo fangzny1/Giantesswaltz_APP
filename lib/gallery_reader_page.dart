@@ -11,6 +11,7 @@ import 'package:gal/gal.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'login_page.dart';
 
 class GalleryImageItem {
@@ -40,6 +41,7 @@ class GalleryReaderPage extends StatefulWidget {
 class _GalleryReaderPageState extends State<GalleryReaderPage>
     with SingleTickerProviderStateMixin {
   final List<GalleryImageItem> _images = [];
+  final Set<String> _seenImageUrls = {};
   bool _isLoading = true;
   String _errorMsg = "";
   int _currentIndex = 0;
@@ -235,7 +237,7 @@ class _GalleryReaderPageState extends State<GalleryReaderPage>
             finalUrl = noParam;
         }
 
-        if (!_images.any((item) => item.url == finalUrl)) {
+        if (_seenImageUrls.add(finalUrl)) {
           _images.add(
             GalleryImageItem(
               url: finalUrl,
@@ -356,18 +358,16 @@ class _GalleryReaderPageState extends State<GalleryReaderPage>
   }
 
   Widget _buildTopBar() {
-    return Container(
-      padding: EdgeInsets.only(
-        top: MediaQuery.of(context).padding.top,
-        bottom: 10,
-      ),
-      decoration: const BoxDecoration(
+    return AppGlassSurface(
+      tint: Colors.black,
+      fallbackDecoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [Colors.black87, Colors.transparent],
         ),
       ),
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top, bottom: 10),
       child: Row(
         children: [
           IconButton(
@@ -404,20 +404,16 @@ class _GalleryReaderPageState extends State<GalleryReaderPage>
   Widget _buildBottomBar() {
     if (_images.isEmpty) return const SizedBox();
     final item = _images[_currentIndex];
-    return Container(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).padding.bottom + 16,
-        top: 20,
-        left: 20,
-        right: 20,
-      ),
-      decoration: const BoxDecoration(
+    return AppGlassSurface(
+      tint: Colors.black,
+      fallbackDecoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
           colors: [Colors.black87, Colors.transparent],
         ),
       ),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).padding.bottom + 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

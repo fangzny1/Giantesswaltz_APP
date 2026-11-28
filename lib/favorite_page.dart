@@ -3,6 +3,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'thread_detail_page.dart';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'http_service.dart';
 import 'main.dart'; // 访问 currentBaseUrl
 import 'dart:io';
@@ -362,7 +363,8 @@ class _FavoritePageState extends State<FavoritePage> {
           backgroundColor: wallpaperPath != null
               ? Theme.of(context).colorScheme.surfaceContainerHighest
               : null,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: const Text("我的收藏"),
             backgroundColor: wallpaperPath != null
                 ? Theme.of(context).colorScheme.surfaceContainerHighest

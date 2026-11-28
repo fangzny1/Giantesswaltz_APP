@@ -5,6 +5,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'dart:convert';
 import 'dart:io';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'main.dart';
 
 class NotificationPage extends StatefulWidget {
@@ -80,7 +81,8 @@ class _NotificationPageState extends State<NotificationPage>
                   context,
                 ).colorScheme.surfaceContainerHighest.withOpacity(1)
               : null,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             backgroundColor: wallpaperPath != null
                 ? Theme.of(
                     context,

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'app_glass.dart';
 import 'package:giantesswaltz_app/main.dart';
 import 'dart:io';
 
@@ -150,7 +151,8 @@ class _OfflineListPageState extends State<OfflineListPage> {
           backgroundColor: wallpaperPath != null
               ? Theme.of(context).colorScheme.surfaceContainerHighest
               : null,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: Text(
               _isSelectionMode ? "已选 ${_selectedTids.length} 项" : "离线缓存",
             ),

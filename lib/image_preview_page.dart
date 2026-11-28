@@ -1,5 +1,6 @@
 import 'dart:io'; // 用于 File
 import 'package:flutter/material.dart';
+import 'app_glass.dart';
 import 'package:giantesswaltz_app/forum_model.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:gal/gal.dart';
@@ -110,7 +111,9 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
+      appBar: forumAppBar(
+        context,
+        glassTint: Colors.black,
         backgroundColor: Colors.transparent,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [

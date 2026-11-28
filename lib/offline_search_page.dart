@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'offline_search_service.dart';
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 
 /// 离线全文搜索：在已离线的帖子内容里搜台词/关键词，直达对应楼层。
@@ -91,7 +92,7 @@ class _OfflineSearchPageState extends State<OfflineSearchPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text("离线全文搜索")),
+      appBar: forumAppBar(context, title: const Text("离线全文搜索")),
       body: Column(
         children: [
           Padding(

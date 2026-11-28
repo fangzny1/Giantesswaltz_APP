@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 
 import 'forum_extras_api.dart';
+import 'app_glass.dart';
 import 'user_detail_page.dart';
 
 /// 好友列表（module=friend）。
@@ -53,7 +54,8 @@ class _FriendListPageState extends State<FriendListPage> {
                   : Theme.of(context).colorScheme.surfaceContainerHighest)
               : null,
           extendBodyBehindAppBar: useTransparent,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: const Text("好友"),
             backgroundColor: useTransparent ? Colors.transparent : null,
             elevation: useTransparent ? 0 : null,

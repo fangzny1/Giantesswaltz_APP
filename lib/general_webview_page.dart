@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
 import 'login_page.dart';
+import 'app_glass.dart';
 
 class GeneralWebViewPage extends StatefulWidget {
   final String url;
@@ -123,7 +124,8 @@ class _GeneralWebViewPageState extends State<GeneralWebViewPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: forumAppBar(
+        context,
         title: Text(widget.title, style: const TextStyle(fontSize: 16)),
         actions: [
           // 只有打印模式显示 PDF 按钮

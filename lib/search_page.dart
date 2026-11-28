@@ -6,6 +6,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'forum_model.dart';
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 import 'user_detail_page.dart';
 import 'http_service.dart';
@@ -341,7 +342,8 @@ class _SearchPageState extends State<SearchPage> {
         final wallpaperPath = customWallpaperPath.value;
         return Scaffold(
           backgroundColor: wallpaperPath != null ? Colors.transparent : null,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             backgroundColor: wallpaperPath != null ? Colors.transparent : null,
             // 标签模式下隐藏输入框，显示标题
             title: _searchType == 2

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:giantesswaltz_app/main.dart';
 import 'history_manager.dart';
+import 'app_glass.dart';
 import 'thread_detail_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -36,7 +37,8 @@ class _HistoryPageState extends State<HistoryPage> {
           backgroundColor: wallpaperPath != null
               ? Theme.of(context).colorScheme.surfaceContainerHighest
               : null,
-          appBar: AppBar(
+          appBar: forumAppBar(
+            context,
             title: Text(
               _isEditMode ? "已选 ${_selectedTids.length} 项" : "足迹 (30天内)",
             ),

@@ -8,7 +8,7 @@ import 'package:native_dio_adapter/native_dio_adapter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_cache_manager_dio/flutter_cache_manager_dio.dart';
 
-const String kAppVersion = "v3.1.3";
+const String kAppVersion = "v3.2.0";
 const String kUpdateUrl = "https://mnski-myupdate-gw-app.hf.space/update"; // HF 用户名改为 mnski 后的直链
 
 // 1. 全局缓存管理器（改为 late 动态初始化）

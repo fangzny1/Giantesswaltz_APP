@@ -131,6 +131,19 @@ lib/
 - 标准页面用 `forumAppBar`；手机底栏、平板侧栏、折叠标题栏和小说 / 画廊 / 帖子阅读工具栏复用 `AppGlassSurface`。关闭时不用玻璃渲染层，沿用原主题、渐变和壁纸透明设置。不要在列表项、正文或图片上逐个创建玻璃层。
 - 注意：需要 Impeller（Flutter 3.47 安卓默认开启，Manifest 里无禁用项）；低端机/老设备慎开，有性能开销；当前是"尝试"级特性。
 
+## 🤖 本地只读 MCP（实验性）
+
+- 实现在 `lib/local_mcp_server.dart`，入口是高级设置里的“本地 AI / MCP”；启动初始化在 `main.dart` 的 `LocalMcpService.instance.initialize()`。依赖固定为 `mcp_dart: 2.4.4`。
+- 安全边界：**默认关闭**、只监听 `127.0.0.1:39281/mcp`、Bearer Token 必填、只读。Token 存 SharedPreferences：`local_mcp_token`；开关 key 是 `local_mcp_enabled`。电脑端使用示例是 `adb reverse tcp:39281 tcp:39281`，不要改成监听 LAN。
+- 工具只有 `search_threads` / `read_thread` / `fetch_image`。不要加发帖、回复、编辑、删除或签到工具。
+- 限流是有意保守：搜索全局串行且至少 15 秒一次；正文 API 串行且启动间隔 1.2 秒；图片最多 2 并发、启动间隔 350ms；排队也有上限，避免 AI 客户端一次塞入长时间 backlog。
+- Discuz 搜索第一页会先跳转生成 `searchid`；翻页必须使用 `search.php?mod=forum&searchid=...&orderby=lastpost&ascdesc=desc&searchsubmit=yes&page=N`，不能给 `srchtxt` 原搜索 URL 直接追加 `page`。MCP 会返回/缓存 `searchId`（约 50 分钟内复用），也允许调用方显式传回。
+- `threadsortshow.optionlist` 里 checkbox/radio/select 是标签，其他类型是元数据。多个标签用 `&nbsp;` / NBSP 分隔；不要按普通空格硬拆，否则英文多词标签会被切碎。
+- 图片读取只允许 giantesswaltz.org / gtswaltz.org / gtsproject.org 及子域、HTTP(S) 80/443；手动跟随最多 3 次重定向并在跳转前重新校验，避免开放重定向 SSRF。附件域名 gtsproject.org 实测公开图不需要 Cookie，**不要把论坛 Cookie 发到附件域**；流式读取并在超过 5MiB 时中止。
+- Android 后台保活通过原生 `McpForegroundService`（`android/app/src/main/kotlin/com/example/gw_app/`）和 `MethodChannel('com.example.gw_app/mcp_foreground_service')`；Manifest 使用 `specialUse` FGS 类型。它是降低冻结/被杀概率，不是绝对常驻：强制停止、划掉卡片或系统清理仍可能终止 Dart 进程。
+- MCP 开启后最多自动请求一次 Android 13+ 通知权限，手动打开开关也会请求；设置页有“复制 Bearer 值”，RikkaHub 应填 Header Name `Authorization`、Header Value `Bearer <Token>`。搜索页在“搜贴”模式输入纯数字或 `tid=数字` 会直接打开对应帖子。
+- Android 后台/杀进程仍可能停止服务；这是实验功能，不能承诺后台常驻。测试见 `test/local_mcp_server_test.dart`，覆盖了 Token 拒绝/初始化/tools list 与真实帖子 fixture 解析。
+
 ## 构建 / 运行命令
 
 ```bash

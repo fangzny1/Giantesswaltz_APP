@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
 
     <!-- ========================================== -->
     <!-- 2. 存储权限 (分版本兼容)                  -->
@@ -82,6 +85,14 @@
 
 
         </activity>
+        <service
+            android:name=".McpForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a loopback-only local MCP server so local AI clients can keep reading forum content while the app is in the background" />
+        </service>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

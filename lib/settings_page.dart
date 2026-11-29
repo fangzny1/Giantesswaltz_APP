@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:giantesswaltz_app/main.dart';
 import 'package:giantesswaltz_app/forum_model.dart';
+import 'package:giantesswaltz_app/local_mcp_server.dart';
 import 'package:giantesswaltz_app/new_thread_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'miui_theme.dart';
@@ -22,6 +24,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _colorSchemeMode = "default";
   Color _seedColorValue = MiuiTheme.primaryColor;
   bool _isLoading = true;
+  bool _mcpTokenVisible = false;
+  bool _mcpBusy = false;
 
   static const Map<String, String> _transitionLabels = {
     "default": "默认",
@@ -68,6 +72,47 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       );
     }
+  }
+
+  Future<void> _setMcpEnabled(bool value) async {
+    if (_mcpBusy) return;
+    setState(() => _mcpBusy = true);
+    final ok = await LocalMcpService.instance.setEnabled(value);
+    if (!mounted) return;
+    setState(() => _mcpBusy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (value ? "本地 MCP 服务已启动" : "本地 MCP 服务已停止")
+              : LocalMcpService.instance.status.value,
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _copyMcpText(String text, String label) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("$label已复制"),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 900),
+      ),
+    );
+  }
+
+  Future<void> _regenerateMcpToken() async {
+    await LocalMcpService.instance.regenerateToken();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("MCP Token 已重置，旧 Token 立即失效"),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _loadSettings() async {
@@ -525,6 +570,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(height: 20),
 
+              _buildSectionHeader("本地 AI / MCP"),
+              const SizedBox(height: 10),
+              _buildMcpCard(),
+
+              const SizedBox(height: 20),
               _buildSectionHeader("图片缓存策略"),
               const SizedBox(height: 10),
               _buildSettingCard(
@@ -637,6 +687,179 @@ class _SettingsPageState extends State<SettingsPage> {
               const SizedBox(height: 40),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMcpCard() {
+    final service = LocalMcpService.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        service.enabled,
+        service.status,
+        service.endpoint,
+        service.token,
+      ]),
+      builder: (context, _) {
+        final running = service.enabled.value;
+        return _buildSettingCard(
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.hub, color: MiuiTheme.primaryColor),
+              title: const Text("本地 MCP 服务（实验性）"),
+              subtitle: const Text(
+                "仅监听 127.0.0.1，向本地 AI 客户端提供只读搜索、读帖、标签和图片能力。",
+              ),
+              value: running,
+              activeColor: MiuiTheme.primaryColor,
+              onChanged: _mcpBusy ? null : _setMcpEnabled,
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: MiuiTheme.orange.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber, size: 16, color: MiuiTheme.orange),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      "AI 客户端连接后可以读取你账号可见的论坛内容。请只把 Token 配置给可信客户端；电脑端使用需自行通过 adb reverse 转发，不要改绑到局域网。开启后会用前台服务降低后台被暂停的概率，但强制停止或系统清理仍会终止。",
+                      style: TextStyle(fontSize: 12, color: MiuiTheme.orange),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (running || service.status.value.startsWith('启动失败')) ...[
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Icon(
+                    running ? Icons.check_circle : Icons.error_outline,
+                    size: 18,
+                    color: running ? MiuiTheme.green : MiuiTheme.red,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      service.status.value,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "服务地址",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MiuiTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                service.endpoint.value,
+                style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "Bearer Token",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MiuiTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _mcpTokenVisible
+                          ? service.token.value
+                          : service.maskedToken,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      _mcpTokenVisible
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _mcpTokenVisible = !_mcpTokenVisible),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _copyMcpText(service.endpoint.value, "服务地址"),
+                    icon: const Icon(Icons.link, size: 16),
+                    label: const Text("复制地址"),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: service.token.value.isEmpty
+                        ? null
+                        : () => _copyMcpText(service.token.value, "Token"),
+                    icon: const Icon(Icons.key, size: 16),
+                    label: const Text("复制 Token"),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: service.token.value.isEmpty
+                        ? null
+                        : () => _copyMcpText(
+                            'Bearer ${service.token.value}',
+                            "Bearer 请求头值",
+                          ),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text("复制 Bearer 值"),
+                  ),
+                  TextButton.icon(
+                    onPressed: service.token.value.isEmpty
+                        ? null
+                        : _regenerateMcpToken,
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text("重置 Token"),
+                    style: TextButton.styleFrom(
+                      foregroundColor: MiuiTheme.orange,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "限流策略：搜索至少 15 秒一次；正文读取串行；图片最多 2 并发。客户端请求头：Authorization: Bearer <Token>。ADB 转发示例：adb reverse tcp:${LocalMcpService.port} tcp:${LocalMcpService.port}",
+                style: TextStyle(fontSize: 11, color: MiuiTheme.textSecondary),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "后台保活：开启时会启动前台服务并显示常驻通知；Android 13+ 可能请求通知权限。强制停止或划掉卡片仍可能终止服务。RikkaHub 的 Header Name 填 Authorization，Header Value 填 Bearer <Token>。",
+                style: TextStyle(fontSize: 11, color: MiuiTheme.textSecondary),
+              ),
+            ],
+          ],
         );
       },
     );

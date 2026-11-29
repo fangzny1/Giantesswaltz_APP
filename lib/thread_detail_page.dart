@@ -221,6 +221,29 @@ class _ThreadDetailPageState extends State<ThreadDetailPage>
 
     _scrollController.addListener(_handleEdgePaging);
     cookieVersion.addListener(_onCookieVersionChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeShowFirstThreadHint();
+    });
+  }
+
+  Future<void> _maybeShowFirstThreadHint() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('thread_gesture_hint_shown') == true) return;
+    await prefs.setBool('thread_gesture_hint_shown', true);
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('阅读小提示'),
+        content: const Text('点击头像可以进入作者个人主页；长按头像或楼层内容会弹出复制选项。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

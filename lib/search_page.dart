@@ -142,10 +142,21 @@ class _SearchPageState extends State<SearchPage> {
   // 核心逻辑：执行搜索 (含标签搜索)
   // ==========================================
   Future<void> _doSearch(String keyword, {String? tagId}) async {
-    if (keyword.trim().isEmpty && tagId == null) return;
+    final input = keyword.trim();
+    if (input.isEmpty && tagId == null) return;
 
     FocusScope.of(context).unfocus();
-    if (_searchType != 2) _saveHistory(keyword.trim());
+    if (_searchType != 2) _saveHistory(input);
+
+    final tidMatch = RegExp(
+      r'^(?:tid(?:=|:|：)?\s*)?(\d{1,9})$',
+      caseSensitive: false,
+    ).firstMatch(input);
+    if (_searchType == 0 && tagId == null && tidMatch != null) {
+      final tid = tidMatch.group(1)!;
+      adaptivePush(context, ThreadDetailPage(tid: tid, subject: '帖子 $tid'));
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -463,7 +474,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget _buildSearchInput() {
     return SearchBar(
       controller: _textController,
-      hintText: _searchType == 1 ? "输入用户名/UID..." : "输入关键词...",
+      hintText: _searchType == 1 ? "输入用户名/UID..." : "输入关键词或 TID...",
       onSubmitted: (v) => _doSearch(v),
       leading: const Icon(Icons.search),
       trailing: [

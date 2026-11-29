@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:giantesswaltz_app/history_page.dart';
 import 'package:giantesswaltz_app/http_service.dart';
+import 'package:giantesswaltz_app/local_mcp_server.dart';
 import 'package:giantesswaltz_app/notification_page.dart';
 import 'package:giantesswaltz_app/offline_list_page.dart';
 import 'package:giantesswaltz_app/settings_page.dart';
@@ -299,6 +300,7 @@ void main() async {
   // 【新增】读取设置
   useDioProxyLoader.value = prefs.getBool('use_dio_proxy') ?? false;
   useLiquidGlass.value = prefs.getBool('use_liquid_glass') ?? false;
+  await LocalMcpService.instance.initialize();
 
   String? themeStr = prefs.getString('theme_mode');
   if (themeStr == 'dark')

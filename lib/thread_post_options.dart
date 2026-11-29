@@ -202,6 +202,48 @@ class _FieldEditorState extends State<_FieldEditor> {
     super.dispose();
   }
 
+  Widget _buildChoiceChip(ThreadPostField f, MapEntry<String, String> option) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = (f.kind == 'tags' ? f.tags : f.values).contains(
+      option.key,
+    );
+    final labelStyle = TextStyle(
+      color: selected ? scheme.onPrimary : scheme.onSurface,
+      fontSize: 13,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+    );
+    return FilterChip(
+      label: Text(option.value, style: labelStyle),
+      selected: selected,
+      labelStyle: labelStyle,
+      backgroundColor: scheme.primary.withOpacity(0.08),
+      selectedColor: scheme.primary,
+      checkmarkColor: scheme.onPrimary,
+      side: BorderSide(
+        color: selected ? scheme.primary : scheme.outlineVariant,
+      ),
+      onSelected: (on) {
+        final values = f.kind == 'tags' ? f.tags : List.of(f.values);
+        if (f.kind == 'radio') values.clear();
+        if (on) {
+          if (f.maxCount != null && values.length >= f.maxCount!) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('${f.label}最多可选 ${f.maxCount} 项')),
+            );
+            return;
+          }
+          values.add(option.key);
+        } else {
+          values.remove(option.key);
+        }
+        setState(() {
+          f.values = f.kind == 'tags' ? [values.join(',')] : values;
+          if (f.kind == 'tags') controller.text = f.text;
+        });
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final f = widget.field;
@@ -226,35 +268,7 @@ class _FieldEditorState extends State<_FieldEditor> {
             spacing: 6,
             children: [
               for (final option in f.choices.entries)
-                FilterChip(
-                  label: Text(option.value),
-                  selected: (f.kind == 'tags' ? f.tags : f.values).contains(
-                    option.key,
-                  ),
-                  onSelected: (on) {
-                    final values = f.kind == 'tags'
-                        ? f.tags
-                        : List.of(f.values);
-                    if (f.kind == 'radio') values.clear();
-                    if (on) {
-                      if (f.maxCount != null && values.length >= f.maxCount!) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('${f.label}最多可选 ${f.maxCount} 项'),
-                          ),
-                        );
-                        return;
-                      }
-                      values.add(option.key);
-                    } else {
-                      values.remove(option.key);
-                    }
-                    setState(() {
-                      f.values = f.kind == 'tags' ? [values.join(',')] : values;
-                      if (f.kind == 'tags') controller.text = f.text;
-                    });
-                  },
-                ),
+                _buildChoiceChip(f, option),
             ],
           ),
       ],

@@ -53,6 +53,27 @@ void main() {
     expect(manual.error, isNotNull);
   });
 
+  testWidgets('choice chips use readable light theme text colors', (
+    tester,
+  ) async {
+    final theme = field('theme', 'checkbox', choices: {'1': 'choice A'});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ThreadOptionsSheet(fields: [theme])),
+      ),
+    );
+
+    final sheetContext = tester.element(find.byType(ThreadOptionsSheet));
+    final scheme = Theme.of(sheetContext).colorScheme;
+    final label = tester.widget<Text>(find.text('choice A'));
+    expect(label.style?.color, scheme.onSurface);
+
+    await tester.tap(find.text('choice A'));
+    await tester.pump();
+    final selectedLabel = tester.widget<Text>(find.text('choice A'));
+    expect(selectedLabel.style?.color, scheme.onPrimary);
+  });
+
   testWidgets('sheet preserves repeated checkbox values, radio zero and text', (
     tester,
   ) async {
